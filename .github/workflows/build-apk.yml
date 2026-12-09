@@ -4,16 +4,20 @@ name: Build My Salary APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -23,29 +27,48 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           accept-android-sdk-licenses: true
-          packages: 'platform-tools,platforms;android-35,build-tools;35.0.0'
 
-      - name: Install Gradle
+      - name: Install Android SDK components
+        run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Extract project ZIP
+        shell: bash
         run: |
-          ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)
-          if [ -z "$ZIP" ]; then
-            echo "Project ZIP not found in repository root"
+          ZIP="MoyaZarplata_GitHub_v1_1_FIXED.zip"
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Required project archive not found: $ZIP"
+            ls -la
             exit 1
           fi
-          unzip -o "$ZIP" -d extracted
+          mkdir -p "$RUNNER_TEMP/moya-project"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/moya-project"
+          PROJECT_DIR="$RUNNER_TEMP/moya-project/MoyaZarplataAndroid/MoyaZarplataAndroid"
+          if [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+            echo "::error::Android project not found at expected path: $PROJECT_DIR"
+            find "$RUNNER_TEMP/moya-project" -maxdepth 5 -type f | head -100
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-      - name: Build APK
-        working-directory: extracted/MoyaZarplataAndroid/MoyaZarplataAndroid
-        run: gradle assembleDebug
+      - name: Build debug APK
+        run: |
+          cd "$PROJECT_DIR"
+          gradle --no-daemon clean assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: moya-zarplata-debug-apk
-          path: extracted/MoyaZarplataAndroid/MoyaZarplataAndroid/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           
