@@ -58,7 +58,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP="MoyaZarplata_GitHub_v1_1_FIXED2.zip"
+          ZIP="MoyaZarplata_GitHub_v1_1_FIXED3.zip"
           if [ ! -f "$ZIP" ]; then
             echo "::error::Required project archive not found: $ZIP"
             ls -la
